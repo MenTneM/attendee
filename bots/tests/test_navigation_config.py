@@ -15,6 +15,7 @@ ADAPTER_DIR_TO_CONFIG_FILENAME = {
     "google_meet_bot_adapter": "google_meet.json",
     "teams_bot_adapter": "teams.json",
     "zoom_web_bot_adapter": "zoom_web.json",
+    "nextcloud_talk_bot_adapter": "nextcloud_talk.json",
 }
 
 

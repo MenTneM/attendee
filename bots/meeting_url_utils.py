@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import re
 from urllib.parse import parse_qs, unquote, urlparse, urlunparse
 
@@ -17,6 +18,11 @@ WEBEX_INVITATION_PATH_RE = re.compile(r"^/([A-Za-z0-9.-]+)/j\.php$")
 WEBEX_MEETING_TOKEN_RE = re.compile(r"^[A-Za-z0-9]+$")
 # A bare webex.com host: no userinfo, port or backslash, which browsers and urlparse can read differently
 WEBEX_HOST_RE = re.compile(r"^(?:[a-z0-9-]+\.)*webex\.com$")
+
+# Nextcloud Talk public call URLs: https://<host>/call/<token>
+# Token charset/length follows Talk's room token ([a-z0-9]{4,30}). Hosts must be allowlisted
+# via NEXTCLOUD_TALK_ALLOWED_HOSTS so arbitrary domains cannot be used as an SSRF/navigation target.
+NEXTCLOUD_TALK_PATH_RE = re.compile(r"^/call/([a-z0-9]{4,30})/?$")
 
 HTTP_URL_RE = re.compile(r"https?://[^\s<>\"']+")
 
@@ -287,7 +293,51 @@ def normalize_meeting_url_raw(url):
             canonical_url = f"https://{host}/meet/{meeting_id}?p={passcode}"
             return MeetingTypes.TEAMS, canonical_url
 
+    normalized_nextcloud_talk_url = normalize_nextcloud_talk_url(url)
+    if normalized_nextcloud_talk_url:
+        return MeetingTypes.NEXTCLOUD_TALK, normalized_nextcloud_talk_url
+
     return None, None
+
+
+def nextcloud_talk_allowed_hosts():
+    """Hosts that Nextcloud Talk bots may open, from NEXTCLOUD_TALK_ALLOWED_HOSTS (comma-separated)."""
+    raw = os.getenv("NEXTCLOUD_TALK_ALLOWED_HOSTS", "") or ""
+    hosts = []
+    seen = set()
+    for part in raw.split(","):
+        host = part.strip().lower().rstrip(".")
+        if not host or host in seen:
+            continue
+        seen.add(host)
+        hosts.append(host)
+    return hosts
+
+
+def normalize_nextcloud_talk_url(url):
+    """Returns the canonical Talk URL, or None if it is not an allowlisted https://<host>/call/<token> URL."""
+    if not url:
+        return None
+
+    parsed_url = urlparse(url if "//" in url else f"https://{url}")
+    if parsed_url.scheme != "https":
+        return None
+    if parsed_url.username or parsed_url.password or parsed_url.port:
+        return None
+
+    host = (parsed_url.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+
+    allowed_hosts = nextcloud_talk_allowed_hosts()
+    if not allowed_hosts or host not in allowed_hosts:
+        return None
+
+    path_match = NEXTCLOUD_TALK_PATH_RE.match(parsed_url.path)
+    if not path_match:
+        return None
+
+    return f"https://{host}/call/{path_match.group(1)}"
 
 
 # Returns (meeting_id, password) from a Zoom join URL

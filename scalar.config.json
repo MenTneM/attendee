@@ -69,6 +69,10 @@
           "type": "page"
         },
         {
+          "path": "docs/nextcloud_talk.md",
+          "type": "page"
+        },
+        {
           "path": "docs/faq.md",
           "type": "page"
         }

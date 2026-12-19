@@ -1,9 +1,11 @@
 # test_meeting_utils.py
 import base64
 import json
+import os
 import unittest
+from unittest.mock import patch
 
-from bots.meeting_url_utils import MeetingTypes, domain_and_subdomain_from_url, meeting_type_from_url, normalize_meeting_url, parse_zoom_join_url, parse_zoom_registrant_token, root_domain_from_url
+from bots.meeting_url_utils import MeetingTypes, domain_and_subdomain_from_url, meeting_type_from_url, nextcloud_talk_allowed_hosts, normalize_meeting_url, parse_zoom_join_url, parse_zoom_registrant_token, root_domain_from_url
 
 
 class TestMeetingUrlUtils(unittest.TestCase):
@@ -218,6 +220,32 @@ class TestMeetingUrlUtils(unittest.TestCase):
         self.assertEqual(normalize_meeting_url("https://evil.com\\@acme.webex.com/meet/jane"), (None, None))
         self.assertEqual(normalize_meeting_url("https://evil.com@acme.webex.com/meet/jane"), (None, None))
         self.assertEqual(normalize_meeting_url("https://acme.webex.com:8443/meet/jane"), (None, None))
+
+    def test_nextcloud_talk_urls_require_an_allowlisted_host(self):
+        url = "https://cloud.mentnem.com/call/abc123xy"
+        with patch.dict(os.environ, {"NEXTCLOUD_TALK_ALLOWED_HOSTS": ""}):
+            self.assertEqual(normalize_meeting_url(url), (None, None))
+        with patch.dict(os.environ, {"NEXTCLOUD_TALK_ALLOWED_HOSTS": "other.example.com"}):
+            self.assertEqual(normalize_meeting_url(url), (None, None))
+        with patch.dict(os.environ, {"NEXTCLOUD_TALK_ALLOWED_HOSTS": "cloud.mentnem.com"}):
+            self.assertEqual(meeting_type_from_url(url), MeetingTypes.NEXTCLOUD_TALK)
+            self.assertEqual(normalize_meeting_url(url)[1], url)
+
+    def test_nextcloud_talk_urls_are_normalized_without_breaking_the_token(self):
+        with patch.dict(os.environ, {"NEXTCLOUD_TALK_ALLOWED_HOSTS": "cloud.mentnem.com, talk.example.com"}):
+            self.assertEqual(nextcloud_talk_allowed_hosts(), ["cloud.mentnem.com", "talk.example.com"])
+            self.assertEqual(normalize_meeting_url("https://CLOUD.mentnem.com/call/abc123xy/?utm=1>")[1], "https://cloud.mentnem.com/call/abc123xy")
+            self.assertEqual(normalize_meeting_url("https://talk.example.com/call/zzzz")[1], "https://talk.example.com/call/zzzz")
+
+    def test_nextcloud_talk_urls_that_are_not_safe_are_rejected(self):
+        with patch.dict(os.environ, {"NEXTCLOUD_TALK_ALLOWED_HOSTS": "cloud.mentnem.com"}):
+            self.assertEqual(normalize_meeting_url("http://cloud.mentnem.com/call/abc123xy"), (None, None))
+            self.assertEqual(normalize_meeting_url("https://cloud.mentnem.com/call/ABC"), (None, None))
+            self.assertEqual(normalize_meeting_url("https://cloud.mentnem.com/call/ab"), (None, None))
+            self.assertEqual(normalize_meeting_url("https://evil.com@cloud.mentnem.com/call/abc123xy"), (None, None))
+            self.assertEqual(normalize_meeting_url("https://cloud.mentnem.com:8443/call/abc123xy"), (None, None))
+            self.assertEqual(normalize_meeting_url("https://cloud.mentnem.com.evil.com/call/abc123xy"), (None, None))
+            self.assertEqual(normalize_meeting_url("https://cloud.mentnem.com/apps/spreed"), (None, None))
 
 
 if __name__ == "__main__":

@@ -2262,7 +2262,7 @@ components:
         meeting_url:
           type: string
           minLength: 1
-          description: The URL of the meeting to join, e.g. https://zoom.us/j/123?pwd=456
+          description: The URL of the meeting to join, e.g. https://zoom.us/j/123?pwd=456 or https://cloud.example.com/call/<token> for Nextcloud Talk
         bot_name:
           type: string
           minLength: 1
@@ -3724,7 +3724,7 @@ components:
         meeting_url:
           type: string
           minLength: 1
-          description: The URL of the meeting to join, e.g. https://zoom.us/j/123?pwd=456
+          description: The URL of the meeting to join, e.g. https://zoom.us/j/123?pwd=456 or https://cloud.example.com/call/<token> for Nextcloud Talk
         metadata:
           type: object
           description: JSON object containing metadata to associate with the bot

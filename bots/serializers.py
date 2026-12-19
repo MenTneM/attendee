@@ -1566,7 +1566,7 @@ class CreateAsyncTranscriptionSerializer(serializers.Serializer):
     ]
 )
 class CreateBotSerializer(BotValidationMixin, serializers.Serializer):
-    meeting_url = serializers.CharField(help_text="The URL of the meeting to join, e.g. https://zoom.us/j/123?pwd=456")
+    meeting_url = serializers.CharField(help_text="The URL of the meeting to join, e.g. https://zoom.us/j/123?pwd=456 or https://cloud.example.com/call/<token> for Nextcloud Talk")
     bot_name = serializers.CharField(help_text="The name of the bot to create, e.g. 'My Bot'")
     bot_image = BotImageSerializer(help_text="The image for the bot", required=False, default=None)
     metadata = MetadataJSONField(help_text="JSON object containing metadata to associate with the bot", required=False, default=None)
@@ -1779,6 +1779,10 @@ class CreateBotSerializer(BotValidationMixin, serializers.Serializer):
                 value = {"meeting_closed_captions": {}}
             elif meeting_type == MeetingTypes.WEBEX:
                 value = {"meeting_closed_captions": {}}
+            elif meeting_type == MeetingTypes.NEXTCLOUD_TALK:
+                # Talk has no platform closed captions. Default to recording-only so bots can launch
+                # without Deepgram (or other) credentials; set an explicit provider to transcribe in Attendee.
+                value = {"enabled": False}
             else:
                 return None
 

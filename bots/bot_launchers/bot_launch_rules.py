@@ -61,7 +61,7 @@ class _Trait:
 # imports this module while settings load, before models can be imported. A test keeps them in step with the enums.
 BOT_TRAITS = {
     # MeetingTypes
-    "meeting_platform": _Trait(lambda bot: bot.meeting_type(), ("zoom", "google_meet", "teams", "webex")),
+    "meeting_platform": _Trait(lambda bot: bot.meeting_type(), ("zoom", "google_meet", "teams", "webex", "nextcloud_talk")),
     # RecordingFormats
     "recording_format": _Trait(lambda bot: bot.recording_format(), ("mp4", "webm", "mp3", "none")),
     # RecordingTypes, by name

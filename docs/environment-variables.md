@@ -177,6 +177,8 @@ This document lists all supported environment variables for the Attendee applica
 | `USE_SECURE_COOKIE_FOR_SIGNED_IN_GOOGLE_MEET_BOTS` | Boolean | `true` | Add the Secure flag to the Google Meet SSO sign-in session cookie. Set to `false` when the Google Meet sign-in flow navigates over an HTTP url. |
 | `WEBEX_INTEGRATION_CLIENT_ID` | String | (None) | Client ID of the Webex Integration that issues the tokens of the projects' Webex Service Apps. Required for Webex bots. See [Webex Bots](webex.md#additional-setup-for-self-hosting). |
 | `WEBEX_INTEGRATION_CLIENT_SECRET` | String | (None) | Client secret of that Webex Integration. Required for Webex bots. |
+| `NEXTCLOUD_TALK_ALLOWED_HOSTS` | String | (Empty) | Comma-separated hostnames that Nextcloud Talk bots may join, e.g. `cloud.mentnem.com`. URLs whose host is missing from this list are rejected as invalid (SSRF protection). Required to create Talk bots. |
+| `NEXTCLOUD_TALK_AUDIO_AND_VIDEO_BOT_CPU_REQUEST` | String | `BOT_CPU_REQUEST` | Kubernetes CPU request for Nextcloud Talk bots that record audio and video. |
 | `WEBPAGE_STREAMER_POD_NAMESPACE` | String | `attendee-webpage-streamer` | Kubernetes namespace for webpage streamer pods. |
 | `CHARGE_CREDITS_FOR_BOTS` | Boolean | `false` | Enable credit charging for bot operations. |
 | `CUSTOM_BOT_POD_SPEC_TYPES` | String | (Empty) | Comma-separated list of custom bot pod specification types. |
