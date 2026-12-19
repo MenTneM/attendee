@@ -147,12 +147,26 @@ class NextcloudTalkUserManager {
         this.currentUsersMap = new Map();
         this.ownSessionId = null;
         this.hasJoinedCall = false;
+        this.meetingEndedEmitted = false;
     }
 
     setOwnSessionId(sessionId) {
         if (sessionId) {
             this.ownSessionId = String(sessionId);
         }
+    }
+
+    markJoinedFromUi() {
+        this.hasJoinedCall = true;
+    }
+
+    markCallEnded() {
+        if (this.meetingEndedEmitted) {
+            return;
+        }
+        this.meetingEndedEmitted = true;
+        this.applyInCallParticipants([]);
+        this.ws.sendJson({ type: "MeetingStatusChange", change: "meeting_ended" });
     }
 
     applyInCallParticipants(participants) {
@@ -169,27 +183,32 @@ class NextcloudTalkUserManager {
         }
     }
 
-    handleCallOcsPayload(payload) {
-        this.applyInCallParticipants(window.NextcloudTalkOcs.participantsFromCallOcs(payload, this.ownSessionId));
+    handleCallOcsPayload(payload, url) {
+        const participants = window.NextcloudTalkOcs.participantsFromCallOcs(payload, this.ownSessionId);
+        this.applyInCallParticipants(participants);
+        if (window.NextcloudTalkOcs.shouldMarkCallEnded(this.hasJoinedCall, participants, payload, url)) {
+            this.markCallEnded();
+        }
     }
 
-    handleSignalingPayload(payload) {
-        const data = window.NextcloudTalkOcs.unwrapOcsData(payload);
-        const events = Array.isArray(data) ? data : [];
+    handleSignalingPayload(payload, url) {
+        const events = window.NextcloudTalkOcs.signalingEventsFromPayload(payload);
         for (const event of events) {
             if (event?.type === "usersInRoom") {
-                this.applyInCallParticipants(window.NextcloudTalkOcs.participantsFromSignalingUsers(event.data, this.ownSessionId));
+                const participants = window.NextcloudTalkOcs.participantsFromSignalingUsers(event.data, this.ownSessionId);
+                this.applyInCallParticipants(participants);
+                if (window.NextcloudTalkOcs.shouldMarkCallEnded(this.hasJoinedCall, participants, payload, url)) {
+                    this.markCallEnded();
+                }
             }
         }
     }
 
-    handleRoomActivePayload(payload) {
+    handleRoomActivePayload(payload, url) {
         const sessionId = window.NextcloudTalkOcs.ownSessionIdFromRoomOcs(payload);
         this.setOwnSessionId(sessionId);
-        const data = window.NextcloudTalkOcs.unwrapOcsData(payload);
-        if (data && typeof data === "object" && data.hasCall === false && this.hasJoinedCall) {
-            this.applyInCallParticipants([]);
-            this.ws.sendJson({ type: "MeetingStatusChange", change: "meeting_ended" });
+        if (window.NextcloudTalkOcs.shouldMarkCallEnded(this.hasJoinedCall, Array.from(this.currentUsersMap.values()), payload, url)) {
+            this.markCallEnded();
         }
     }
 }
@@ -312,17 +331,19 @@ async function handleAudioTrack(event) {
     }
 }
 
+const originalFetch = window.fetch.bind(window);
+
 class FetchInterceptor {
     constructor(responseCallback) {
-        this.originalFetch = window.fetch;
         this.responseCallback = responseCallback;
         window.fetch = (...args) => this.interceptFetch(...args);
     }
 
     async interceptFetch(...args) {
-        const response = await this.originalFetch.apply(window, args);
+        const response = await originalFetch(...args);
         try {
-            await this.responseCallback(response.clone(), typeof args[0] === "string" ? args[0] : args[0]?.url);
+            const requestUrl = window.NextcloudTalkOcs.requestUrlFromFetchArgs(args) || response.url;
+            await this.responseCallback(response.clone(), requestUrl);
         } catch (error) {
             console.error("Error in intercepted fetch:", error);
         }
@@ -330,20 +351,24 @@ class FetchInterceptor {
     }
 }
 
-function installXhrInterceptor(onJson, onUrl) {
+function installXhrInterceptor(onJson) {
     const originalOpen = XMLHttpRequest.prototype.open;
     const originalSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-        this.__nextcloudTalkUrl = url;
+        this.__nextcloudTalkUrl = window.NextcloudTalkOcs.stringifyUrl(url);
         return originalOpen.call(this, method, url, ...rest);
     };
     XMLHttpRequest.prototype.send = function (...args) {
         this.addEventListener("load", () => {
             try {
-                onUrl(this.__nextcloudTalkUrl);
-                const contentType = this.getResponseHeader("content-type") || "";
-                if (contentType.includes("json") && this.responseText) {
-                    onJson(JSON.parse(this.responseText), this.__nextcloudTalkUrl);
+                const url = this.__nextcloudTalkUrl || this.responseURL;
+                if (!window.NextcloudTalkOcs.isTrackedOcsUrl(url)) {
+                    return;
+                }
+                // Talk/axios often returns OCS JSON with Content-Type: text/plain.
+                const payload = window.NextcloudTalkOcs.jsonFromXhr(this);
+                if (payload) {
+                    onJson(payload, url);
                 }
             } catch (error) {
                 console.error("Error in intercepted XHR:", error);
@@ -372,27 +397,98 @@ new RTCInterceptor({
 function handleOcsJson(payload, url) {
     const ocs = window.NextcloudTalkOcs;
     if (ocs.isRoomActiveOcsUrl(url)) {
-        window.nextcloudTalkUserManager.handleRoomActivePayload(payload);
+        window.nextcloudTalkUserManager.handleRoomActivePayload(payload, url);
     }
     if (ocs.isCallOcsUrl(url)) {
-        window.nextcloudTalkUserManager.handleCallOcsPayload(payload);
+        window.nextcloudTalkUserManager.handleCallOcsPayload(payload, url);
     }
     if (ocs.isSignalingOcsUrl(url)) {
-        window.nextcloudTalkUserManager.handleSignalingPayload(payload);
+        window.nextcloudTalkUserManager.handleSignalingPayload(payload, url);
     }
 }
 
 new FetchInterceptor(async (response, url) => {
     const requestUrl = url || response.url;
-    const ocs = window.NextcloudTalkOcs;
-    if (!ocs.isCallOcsUrl(requestUrl) && !ocs.isSignalingOcsUrl(requestUrl) && !ocs.isRoomActiveOcsUrl(requestUrl)) {
+    if (!window.NextcloudTalkOcs.isTrackedOcsUrl(requestUrl)) {
         return;
     }
     try {
-        handleOcsJson(await response.json(), requestUrl);
+        const payload = window.NextcloudTalkOcs.parsePossiblyJsonBody(await response.text());
+        if (payload) {
+            handleOcsJson(payload, requestUrl);
+        } else if (!response.ok && window.nextcloudTalkUserManager.hasJoinedCall) {
+            window.nextcloudTalkUserManager.markCallEnded();
+        }
     } catch (error) {
         console.error("Error parsing OCS fetch response:", error);
     }
 });
 
-installXhrInterceptor(handleOcsJson, () => {});
+installXhrInterceptor(handleOcsJson);
+
+const LEAVE_CALL_BUTTON_SELECTOR = "button.leave-call.call-button, button[aria-label='Leave call'], button[aria-label='Salir de la llamada']";
+const LEAVE_CALL_BUTTON_GONE_MS = 6000;
+const CALL_OCS_POLL_MS = 3000;
+
+function leaveCallButtonIsPresent() {
+    return Boolean(document.querySelector(LEAVE_CALL_BUTTON_SELECTOR));
+}
+
+function startLeaveCallButtonWatcher() {
+    let missingSince = null;
+    setInterval(() => {
+        if (window.nextcloudTalkUserManager.meetingEndedEmitted) {
+            return;
+        }
+        if (leaveCallButtonIsPresent()) {
+            window.nextcloudTalkUserManager.markJoinedFromUi();
+            missingSince = null;
+            return;
+        }
+        if (!window.nextcloudTalkUserManager.hasJoinedCall) {
+            return;
+        }
+        const now = Date.now();
+        if (missingSince === null) {
+            missingSince = now;
+            return;
+        }
+        if (now - missingSince >= LEAVE_CALL_BUTTON_GONE_MS) {
+            window.nextcloudTalkUserManager.markCallEnded();
+        }
+    }, 1000);
+}
+
+async function pollCallParticipants() {
+    const manager = window.nextcloudTalkUserManager;
+    if (!manager.hasJoinedCall || manager.meetingEndedEmitted) {
+        return;
+    }
+    const tokenMatch = String(location.pathname || "").match(/\/call\/([a-z0-9]{4,30})/i);
+    if (!tokenMatch) {
+        return;
+    }
+    const requesttoken = document.querySelector('head meta[name="requesttoken"]')?.content || window.OC?.requestToken || "";
+    try {
+        const response = await originalFetch(`/ocs/v2.php/apps/spreed/api/v4/call/${tokenMatch[1]}`, {
+            method: "GET",
+            credentials: "same-origin",
+            headers: {
+                Accept: "application/json",
+                "OCS-APIRequest": "true",
+                requesttoken: requesttoken,
+            },
+        });
+        const payload = window.NextcloudTalkOcs.parsePossiblyJsonBody(await response.text());
+        if (payload) {
+            handleOcsJson(payload, response.url || `/ocs/v2.php/apps/spreed/api/v4/call/${tokenMatch[1]}`);
+        } else if (!response.ok) {
+            manager.markCallEnded();
+        }
+    } catch (error) {
+        console.error("Error polling Talk call participants:", error);
+    }
+}
+
+startLeaveCallButtonWatcher();
+setInterval(pollCallParticipants, CALL_OCS_POLL_MS);

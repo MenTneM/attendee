@@ -103,16 +103,117 @@
         return sessionId ? String(sessionId) : null;
     }
 
+    // Talk serves OCS from /ocs/v1.php or /ocs/v2.php, sometimes under /index.php, any API version.
+    const CALL_OCS_URL_RE = /\/ocs\/v[12]\.php\/apps\/spreed\/api\/v\d+\/call\/[a-z0-9]{4,30}/i;
+    const SIGNALING_OCS_URL_RE = /\/ocs\/v[12]\.php\/apps\/spreed\/api\/v\d+\/signaling\/[a-z0-9]{4,30}/i;
+    const ROOM_ACTIVE_OCS_URL_RE = /\/ocs\/v[12]\.php\/apps\/spreed\/api\/v\d+\/room\/[a-z0-9]{4,30}\/participants\/active/i;
+
+    function stringifyUrl(url) {
+        if (typeof url === "string") {
+            return url;
+        }
+        if (!url || typeof url !== "object") {
+            return "";
+        }
+        return url.url || url.href || "";
+    }
+
+    function requestUrlFromFetchArgs(args) {
+        if (!args || args.length === 0) {
+            return "";
+        }
+        return stringifyUrl(args[0]);
+    }
+
     function isCallOcsUrl(url) {
-        return typeof url === "string" && /\/ocs\/v2\.php\/apps\/spreed\/api\/v4\/call\/[a-z0-9]{4,30}/i.test(url);
+        return CALL_OCS_URL_RE.test(stringifyUrl(url));
     }
 
     function isSignalingOcsUrl(url) {
-        return typeof url === "string" && /\/ocs\/v2\.php\/apps\/spreed\/api\/v3\/signaling\/[a-z0-9]{4,30}/i.test(url);
+        return SIGNALING_OCS_URL_RE.test(stringifyUrl(url));
     }
 
     function isRoomActiveOcsUrl(url) {
-        return typeof url === "string" && /\/ocs\/v2\.php\/apps\/spreed\/api\/v4\/room\/[a-z0-9]{4,30}\/participants\/active/i.test(url);
+        return ROOM_ACTIVE_OCS_URL_RE.test(stringifyUrl(url));
+    }
+
+    function isTrackedOcsUrl(url) {
+        return isCallOcsUrl(url) || isSignalingOcsUrl(url) || isRoomActiveOcsUrl(url);
+    }
+
+    function parsePossiblyJsonBody(text) {
+        if (typeof text !== "string") {
+            return null;
+        }
+        const trimmed = text.trim();
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            return null;
+        }
+        try {
+            return JSON.parse(trimmed);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function jsonFromXhr(xhr) {
+        if (!xhr) {
+            return null;
+        }
+        if (xhr.response && typeof xhr.response === "object") {
+            return xhr.response;
+        }
+        return parsePossiblyJsonBody(xhr.responseText);
+    }
+
+    function signalingEventsFromPayload(payload) {
+        const data = unwrapOcsData(payload);
+        if (Array.isArray(data)) {
+            return data;
+        }
+        if (data && typeof data === "object" && data.type) {
+            return [data];
+        }
+        return [];
+    }
+
+    function ocsStatusCode(payload) {
+        const code = payload && payload.ocs && payload.ocs.meta && payload.ocs.meta.statuscode;
+        return typeof code === "number" ? code : null;
+    }
+
+    function isCallEndedOcsPayload(payload) {
+        const code = ocsStatusCode(payload);
+        if (code === 404 || code === 403 || code === 412) {
+            return true;
+        }
+        const data = unwrapOcsData(payload);
+        if (data && typeof data === "object" && !Array.isArray(data) && data.hasCall === false) {
+            return true;
+        }
+        return false;
+    }
+
+    function shouldMarkCallEnded(hasJoinedCall, currentParticipants, payload, url) {
+        if (!hasJoinedCall) {
+            return false;
+        }
+        if (isCallEndedOcsPayload(payload)) {
+            return true;
+        }
+        if (isCallOcsUrl(url) && (!currentParticipants || currentParticipants.length === 0)) {
+            return true;
+        }
+        if (isRoomActiveOcsUrl(url)) {
+            const data = unwrapOcsData(payload);
+            if (data && typeof data === "object" && data.hasCall === false) {
+                return true;
+            }
+        }
+        if (isSignalingOcsUrl(url) && (!currentParticipants || currentParticipants.length === 0)) {
+            return true;
+        }
+        return false;
     }
 
     const NextcloudTalkOcs = {
@@ -127,9 +228,18 @@
         participantsFromCallOcs: participantsFromCallOcs,
         participantsFromSignalingUsers: participantsFromSignalingUsers,
         ownSessionIdFromRoomOcs: ownSessionIdFromRoomOcs,
+        stringifyUrl: stringifyUrl,
+        requestUrlFromFetchArgs: requestUrlFromFetchArgs,
         isCallOcsUrl: isCallOcsUrl,
         isSignalingOcsUrl: isSignalingOcsUrl,
         isRoomActiveOcsUrl: isRoomActiveOcsUrl,
+        isTrackedOcsUrl: isTrackedOcsUrl,
+        parsePossiblyJsonBody: parsePossiblyJsonBody,
+        jsonFromXhr: jsonFromXhr,
+        signalingEventsFromPayload: signalingEventsFromPayload,
+        ocsStatusCode: ocsStatusCode,
+        isCallEndedOcsPayload: isCallEndedOcsPayload,
+        shouldMarkCallEnded: shouldMarkCallEnded,
     };
 
     if (typeof module !== "undefined" && module.exports) {

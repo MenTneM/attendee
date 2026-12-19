@@ -79,6 +79,10 @@ class NextcloudTalkBotAdapter(WebBotAdapter, NextcloudTalkUIMethods):
     def subclass_specific_after_bot_joined_meeting(self):
         self.after_bot_can_record_meeting()
 
+    def check_auto_leave_conditions(self):
+        super().check_auto_leave_conditions()
+        self.maybe_emit_meeting_ended_if_leave_button_gone()
+
     def add_subclass_specific_chrome_options(self, options):
         # Talk shows an unsupported-browser banner for headless/automation UAs.
         options.add_argument(f"--user-agent={CHROME_LINUX_USER_AGENT}")

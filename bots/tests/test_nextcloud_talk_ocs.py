@@ -89,3 +89,57 @@ class NextcloudTalkOcsParticipantsTest(unittest.TestCase):
         self.assertEqual({p["deviceId"] for p in payload["fromSignaling"]}, {"sess-bot"})
         self.assertEqual(payload["own"], "sess-bot")
         self.assertTrue(any(p["isCurrentUser"] for p in payload["fromCall"]))
+
+    def test_ocs_urls_match_relative_index_php_and_query_strings(self):
+        ocs_js = os.path.join(os.path.dirname(__file__), "..", "nextcloud_talk_bot_adapter", "nextcloud_talk_ocs.js")
+        script = f"""
+        const ocs = require({json.dumps(os.path.abspath(ocs_js))});
+        const urls = {{
+            relative: ocs.isCallOcsUrl("/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d"),
+            indexPhp: ocs.isCallOcsUrl("https://cloud.mentnem.com/index.php/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d?format=json"),
+            requestObject: ocs.isCallOcsUrl({{ url: "/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d" }}),
+            signaling: ocs.isSignalingOcsUrl("/ocs/v2.php/apps/spreed/api/v3/signaling/yuhu573d"),
+            room: ocs.isRoomActiveOcsUrl("/ocs/v2.php/apps/spreed/api/v4/room/yuhu573d/participants/active"),
+            fetchArgs: ocs.requestUrlFromFetchArgs([{{ url: "/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d" }}]),
+        }};
+        console.log(JSON.stringify(urls));
+        """
+        payload = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True).stdout)
+        self.assertTrue(payload["relative"])
+        self.assertTrue(payload["indexPhp"])
+        self.assertTrue(payload["requestObject"])
+        self.assertTrue(payload["signaling"])
+        self.assertTrue(payload["room"])
+        self.assertIn("/call/yuhu573d", payload["fetchArgs"])
+
+    def test_xhr_text_plain_json_and_empty_call_mark_the_meeting_ended(self):
+        ocs_js = os.path.join(os.path.dirname(__file__), "..", "nextcloud_talk_bot_adapter", "nextcloud_talk_ocs.js")
+        empty_call = {"ocs": {"meta": {"status": "ok", "statuscode": 200}, "data": []}}
+        not_found = {"ocs": {"meta": {"status": "failure", "statuscode": 404}, "data": []}}
+        signaling_object = {"ocs": {"data": {"type": "usersInRoom", "data": SIGNALING_IN_CALL}}}
+        script = f"""
+        const ocs = require({json.dumps(os.path.abspath(ocs_js))});
+        const emptyCall = {json.dumps(empty_call)};
+        const notFound = {json.dumps(not_found)};
+        const parsed = ocs.parsePossiblyJsonBody({json.dumps(json.dumps(empty_call))});
+        const fromXhr = ocs.jsonFromXhr({{ responseText: {json.dumps(json.dumps(empty_call))}, getResponseHeader: () => "text/plain; charset=utf-8" }});
+        const events = ocs.signalingEventsFromPayload({json.dumps(signaling_object)});
+        const result = {{
+            parsedOk: parsed && parsed.ocs.meta.statuscode === 200,
+            xhrOk: fromXhr && fromXhr.ocs.data.length === 0,
+            eventsType: events[0] && events[0].type,
+            emptyEnds: ocs.shouldMarkCallEnded(true, ocs.participantsFromCallOcs(emptyCall, "sess-bot"), emptyCall, "/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d"),
+            notFoundEnds: ocs.shouldMarkCallEnded(true, [], notFound, "/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d"),
+            notJoined: ocs.shouldMarkCallEnded(false, [], emptyCall, "/ocs/v2.php/apps/spreed/api/v4/call/yuhu573d"),
+            roomEnded: ocs.shouldMarkCallEnded(true, [], {json.dumps({"ocs": {"data": {"hasCall": False, "sessionId": "sess-bot"}}})}, "/ocs/v2.php/apps/spreed/api/v4/room/yuhu573d/participants/active"),
+        }};
+        console.log(JSON.stringify(result));
+        """
+        payload = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True).stdout)
+        self.assertTrue(payload["parsedOk"])
+        self.assertTrue(payload["xhrOk"])
+        self.assertEqual(payload["eventsType"], "usersInRoom")
+        self.assertTrue(payload["emptyEnds"])
+        self.assertTrue(payload["notFoundEnds"])
+        self.assertFalse(payload["notJoined"])
+        self.assertTrue(payload["roomEnded"])

@@ -6,11 +6,15 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-from bots.web_bot_adapter.ui_methods import UiCouldNotClickElementException, UiCouldNotLocateElementException, UiRetryableException
+from bots.web_bot_adapter.ui_methods import UiCouldNotClickElementException, UiCouldNotLocateElementException
 
 logger = logging.getLogger(__name__)
 
 CHROME_LINUX_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.108 Safari/537.36"
+# After the bot has seen Leave call, a sustained absence means the moderator ended the call for everyone.
+LEAVE_CALL_BUTTON_GONE_SECONDS = 6
+# If /leave arrives after Talk already tore down the call UI, do not wait on long retries.
+LEAVE_CALL_BUTTON_WAIT_ON_LEAVE_SECONDS = 4
 
 
 class NextcloudTalkUIMethods:
@@ -120,7 +124,31 @@ class NextcloudTalkUIMethods:
             condition=EC.presence_of_element_located(self.navigation_config_selector("leave_call_button")),
             wait_time_seconds=60,
         )
+        self.confirmed_in_call = True
+        self.leave_call_button_missing_since = None
         logger.info("Leave call button is present; bot is in the call")
+
+    def maybe_emit_meeting_ended_if_leave_button_gone(self):
+        if not getattr(self, "confirmed_in_call", False):
+            return
+        if self.left_meeting or self.cleaned_up or getattr(self, "meeting_ended_from_ui", False):
+            return
+
+        leave_button = self.find_element_by_selector_tuple(self.navigation_config_selector("leave_call_button"))
+        if leave_button:
+            self.leave_call_button_missing_since = None
+            return
+
+        now = time.time()
+        if self.leave_call_button_missing_since is None:
+            self.leave_call_button_missing_since = now
+            return
+        if now - self.leave_call_button_missing_since < LEAVE_CALL_BUTTON_GONE_SECONDS:
+            return
+
+        logger.info("Leave call button has been missing; treating the Talk call as ended by the moderator")
+        self.meeting_ended_from_ui = True
+        self.handle_meeting_ended(None)
 
     def attempt_to_join_meeting(self):
         logger.info(f"Opening Nextcloud Talk URL {self.meeting_url}")
@@ -142,14 +170,14 @@ class NextcloudTalkUIMethods:
 
     def click_leave_button(self):
         logger.info("Waiting for the Leave call button")
-        num_attempts = 5
-        for attempt_index in range(num_attempts):
+        leave_button = self.find_element_by_selector_tuple(self.navigation_config_selector("leave_call_button"))
+        if not leave_button:
             try:
-                leave_button = WebDriverWait(self.driver, 16).until(EC.presence_of_element_located(self.navigation_config_selector("leave_call_button")))
-                self.click_element_forcefully(leave_button, "click_leave_button")
+                leave_button = WebDriverWait(self.driver, LEAVE_CALL_BUTTON_WAIT_ON_LEAVE_SECONDS).until(EC.presence_of_element_located(self.navigation_config_selector("leave_call_button")))
+            except Exception:
+                logger.info("Leave call button is already gone; treating leave as complete")
                 return
-            except Exception as e:
-                last_attempt = attempt_index == num_attempts - 1
-                if last_attempt:
-                    raise UiRetryableException("Could not click Leave call", "click_leave_button", e)
-                logger.warning("Error clicking leave button. Retrying...")
+        try:
+            self.click_element_forcefully(leave_button, "click_leave_button")
+        except Exception as e:
+            logger.info(f"Could not click Leave call (the call may already have ended): {e}")

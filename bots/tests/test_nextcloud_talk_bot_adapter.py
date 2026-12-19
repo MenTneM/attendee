@@ -4,12 +4,14 @@ import re
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, override_settings
+from selenium.common.exceptions import NoSuchElementException, TimeoutException
 from selenium.webdriver.common.by import By
 
 from bots.automatic_leave_configuration import AutomaticLeaveConfiguration
+from bots.bot_adapter import BotAdapter
 from bots.models import ParticipantEventTypes, RecordingViews
 from bots.nextcloud_talk_bot_adapter import NextcloudTalkBotAdapter
-from bots.nextcloud_talk_bot_adapter.nextcloud_talk_ui_methods import CHROME_LINUX_USER_AGENT
+from bots.nextcloud_talk_bot_adapter.nextcloud_talk_ui_methods import CHROME_LINUX_USER_AGENT, LEAVE_CALL_BUTTON_GONE_SECONDS
 from bots.per_participant_realtime_video_configuration import PerParticipantRealtimeVideoConfiguration
 from bots.web_bot_adapter import web_bot_adapter
 from bots.web_bot_adapter.navigation_config import get_platform_selector
@@ -129,10 +131,17 @@ class NextcloudTalkJoinFlowTest(SimpleTestCase):
     def test_leave_clicks_the_leave_call_button(self):
         adapter = create_adapter()
         leave_button = FakeElement()
-        with patch("bots.nextcloud_talk_bot_adapter.nextcloud_talk_ui_methods.WebDriverWait") as wait:
-            wait.return_value.until.return_value = leave_button
-            adapter.click_leave_button()
+        adapter.find_element_by_selector_tuple = MagicMock(return_value=leave_button)
+        adapter.click_leave_button()
         adapter.driver.execute_script.assert_called_once()
+
+    def test_leave_when_the_call_already_ended_completes_without_raising(self):
+        adapter = create_adapter()
+        adapter.driver.find_element.side_effect = NoSuchElementException()
+        with patch("bots.nextcloud_talk_bot_adapter.nextcloud_talk_ui_methods.WebDriverWait") as wait:
+            wait.return_value.until.side_effect = TimeoutException("Leave call is gone")
+            adapter.click_leave_button()
+        adapter.driver.execute_script.assert_not_called()
 
 
 class NextcloudTalkChromeOptionsTest(SimpleTestCase):
@@ -173,6 +182,39 @@ class NextcloudTalkUsersUpdateTest(SimpleTestCase):
         self.assertTrue(leave_events or any(c.args[0]["event_type"] == ParticipantEventTypes.LEAVE for c in adapter.add_participant_event_callback.call_args_list))
 
 
+class NextcloudTalkCallEndedUiTest(SimpleTestCase):
+    def test_leave_button_disappearing_emits_meeting_ended(self):
+        adapter = create_adapter()
+        adapter.confirmed_in_call = True
+        adapter.find_element_by_selector_tuple = MagicMock(return_value=None)
+        now = 1_000.0
+        adapter.leave_call_button_missing_since = now - LEAVE_CALL_BUTTON_GONE_SECONDS - 0.5
+        with patch("bots.nextcloud_talk_bot_adapter.nextcloud_talk_ui_methods.time.time", return_value=now):
+            adapter.maybe_emit_meeting_ended_if_leave_button_gone()
+        adapter.send_message_callback.assert_called()
+        message = adapter.send_message_callback.call_args[0][0]
+        self.assertEqual(message["message"], BotAdapter.Messages.MEETING_ENDED)
+        self.assertTrue(adapter.left_meeting)
+
+    def test_a_brief_leave_button_gap_does_not_end_the_meeting(self):
+        adapter = create_adapter()
+        adapter.confirmed_in_call = True
+        adapter.find_element_by_selector_tuple = MagicMock(return_value=None)
+        now = 1_000.0
+        adapter.leave_call_button_missing_since = now - 1
+        with patch("bots.nextcloud_talk_bot_adapter.nextcloud_talk_ui_methods.time.time", return_value=now):
+            adapter.maybe_emit_meeting_ended_if_leave_button_gone()
+        adapter.send_message_callback.assert_not_called()
+        self.assertFalse(adapter.left_meeting)
+
+    def test_auto_leave_check_uses_the_leave_button_fallback(self):
+        adapter = create_adapter()
+        adapter.maybe_emit_meeting_ended_if_leave_button_gone = MagicMock()
+        with patch("bots.web_bot_adapter.web_bot_adapter.WebBotAdapter.check_auto_leave_conditions"):
+            adapter.check_auto_leave_conditions()
+        adapter.maybe_emit_meeting_ended_if_leave_button_gone.assert_called_once()
+
+
 class NextcloudTalkPayloadContractTest(SimpleTestCase):
     def test_the_websocket_client_has_every_method_the_base_adapter_calls(self):
         base_adapter_source = inspect.getsource(web_bot_adapter)
@@ -194,4 +236,9 @@ class NextcloudTalkPayloadContractTest(SimpleTestCase):
         self.assertIn("UsersUpdate", payload_source)
         self.assertIn("isCallOcsUrl", payload_source)
         self.assertIn("isSignalingOcsUrl", payload_source)
+        self.assertIn("jsonFromXhr", payload_source)
+        self.assertIn("text/plain", payload_source)
+        self.assertIn("OCS-APIRequest", payload_source)
+        self.assertIn("LEAVE_CALL_BUTTON_GONE_MS", payload_source)
+        self.assertIn("meeting_ended", payload_source)
         self.assertNotIn("meeting_closed_captions", payload_source)
