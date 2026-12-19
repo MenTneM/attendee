@@ -23,6 +23,56 @@ class NextcloudTalkBotAdapter(WebBotAdapter, NextcloudTalkUIMethods):
     def get_staged_bot_join_delay_seconds(self):
         return 10
 
+    def get_first_buffer_timestamp_ms_offset(self):
+        return 0
+
+    def get_per_participant_audio_utterance_delay_ms(self):
+        return 0
+
+    def is_sent_video_still_playing(self):
+        # Phase 1 does not send video into the call (no botOutputManager in the Talk payload).
+        return False
+
+    def send_video(self, video_url, loop=False, mute_video=False):
+        logger.info(f"send_video is not supported for Nextcloud Talk in Phase 1 (video_url={video_url}, loop={loop}, mute_video={mute_video})")
+
+    def send_raw_audio(self, bytes, sample_rate):
+        logger.info("send_raw_audio is not supported for Nextcloud Talk in Phase 1")
+
+    def send_raw_image(self, image_bytes):
+        logger.info("send_raw_image is not supported for Nextcloud Talk in Phase 1")
+
+    def is_bot_ready_for_webpage_streamer(self):
+        return False
+
+    def webpage_streamer_get_peer_connection_offer(self):
+        return None
+
+    def webpage_streamer_start_peer_connection(self, offer_response):
+        logger.info("webpage_streamer_start_peer_connection is not supported for Nextcloud Talk in Phase 1")
+
+    def webpage_streamer_play_bot_output_media_stream(self, output_destination):
+        logger.info("webpage_streamer_play_bot_output_media_stream is not supported for Nextcloud Talk in Phase 1")
+
+    def webpage_streamer_stop_bot_output_media_stream(self):
+        logger.info("webpage_streamer_stop_bot_output_media_stream is not supported for Nextcloud Talk in Phase 1")
+
+    def update_closed_captions_language(self, language):
+        logger.info(f"update_closed_captions_language is not supported for Nextcloud Talk (language={language})")
+
+    def admit_from_waiting_room(self):
+        logger.info("admit_from_waiting_room is not supported for Nextcloud Talk in Phase 1")
+
+    def change_gallery_view_page(self, next_page: bool):
+        logger.info(f"change_gallery_view_page is not supported for Nextcloud Talk in Phase 1 (next_page={next_page})")
+
+    def capture_per_participant_video_snapshot(self, request_id: str, per_participant_realtime_video_configuration):
+        logger.info(f"capture_per_participant_video_snapshot is not supported for Nextcloud Talk in Phase 1 (request_id={request_id})")
+
+    def disconnect(self):
+        logger.info("disconnect is not supported for Nextcloud Talk; leaving the call instead")
+        self.leave()
+
     def subclass_specific_initial_data_code(self):
         return ""
 

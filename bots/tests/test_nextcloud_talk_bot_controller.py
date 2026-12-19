@@ -1,4 +1,6 @@
+import inspect
 import os
+import re
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -10,6 +12,9 @@ from bots.bot_controller.gstreamer_pipeline import GstreamerPipeline
 from bots.bots_api_utils import BotCreationSource, create_bot, validate_meeting_url_and_credentials
 from bots.models import Bot, MeetingTypes, Project, TranscriptionProviders
 from bots.serializers import CreateBotSerializer
+from bots.tests.test_nextcloud_talk_bot_adapter import create_adapter
+
+ADAPTER_ATTR_RE = re.compile(r"self\.adapter\.(\w+)")
 
 NEXTCLOUD_URL = "https://cloud.mentnem.com/call/abc123xy"
 
@@ -82,3 +87,28 @@ class NextcloudTalkBotControllerTest(NextcloudTalkBotTestCase):
     def test_the_nextcloud_talk_adapter_is_the_adapter_for_a_talk_meeting(self):
         self.controller.get_nextcloud_talk_bot_adapter = MagicMock()
         self.assertIs(self.controller.get_bot_adapter(), self.controller.get_nextcloud_talk_bot_adapter.return_value)
+
+    def test_run_callbacks_exist_and_are_callable_on_the_talk_adapter(self):
+        adapter = create_adapter()
+        run_methods = set(ADAPTER_ATTR_RE.findall(inspect.getsource(BotController.run)))
+        self.assertIn("is_sent_video_still_playing", run_methods)
+        self.assertIn("send_video", run_methods)
+        self.assertTrue(run_methods)
+        for method_name in sorted(run_methods):
+            with self.subTest(method=method_name):
+                self.assertTrue(hasattr(adapter, method_name), f"NextcloudTalkBotAdapter is missing {method_name}, which BotController.run() uses")
+                method = getattr(adapter, method_name)
+                self.assertTrue(callable(method), f"NextcloudTalkBotAdapter.{method_name} is not callable")
+
+        self.assertIs(adapter.is_sent_video_still_playing(), False)
+        adapter.send_video("https://example.com/clip.mp4")
+        adapter.send_raw_audio(b"", 48000)
+
+    def test_every_adapter_method_bot_controller_uses_exists_on_the_talk_adapter(self):
+        adapter = create_adapter()
+        controller_methods = set(ADAPTER_ATTR_RE.findall(inspect.getsource(BotController)))
+        self.assertTrue(controller_methods)
+        for method_name in sorted(controller_methods):
+            with self.subTest(method=method_name):
+                self.assertTrue(hasattr(adapter, method_name), f"NextcloudTalkBotAdapter is missing {method_name}, which BotController uses")
+                self.assertTrue(callable(getattr(adapter, method_name)))
