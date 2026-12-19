@@ -56,6 +56,10 @@ Closed caption-based transcription is free.
 | **Cost**                 | Incurs costs from third-party transcription providers.        | No additional costs.                     |
 | **Setup**                | Requires configuring a third-party transcription provider.    | No setup required.                  |
 
+## Nextcloud Talk
+
+Talk has no platform closed captions. By default a Talk bot is created with `transcription_settings.enabled: false` so it can record without Deepgram (or other) credentials. Pass an explicit provider in `transcription_settings` to transcribe inside Attendee. See [Nextcloud Talk bots](nextcloud_talk.md).
+
 ## Adding transcription providers in the dashboard
 
 For third-party-based transcription, you need to add your API Key for a provider like Deepgram, OpenAI, Gladia, or Assembly AI in the Settings > Credentials page.

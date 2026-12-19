@@ -1,0 +1,42 @@
+{
+  "version": "1.0",
+  "domain_allowlist": [
+    "127.0.0.1",
+    "your-storageshare.de"
+  ],
+  "selectors": {
+    "check_devices_dialog": {
+      "type": "css",
+      "selector": ".modal-wrapper, [role='dialog']"
+    },
+    "guest_name_input": {
+      "type": "css",
+      "selector": "input.input-field__input[placeholder='Guest'], input.input-field__input[placeholder='Invitado']"
+    },
+    "mute_audio_button": {
+      "type": "xpath",
+      "selector": ["//button[@aria-label='Mute audio']", "//button[@aria-label='Silenciar audio']"]
+    },
+    "unmute_audio_button": {
+      "type": "xpath",
+      "selector": ["//button[@aria-label='Unmute audio']", "//button[@aria-label='Activar audio']"]
+    },
+    "disable_video_button": {
+      "type": "xpath",
+      "selector": ["//button[@aria-label='Disable video']", "//button[@aria-label='Desactivar vídeo']", "//button[@aria-label='Desactivar video']"]
+    },
+    "enable_video_button": {
+      "type": "xpath",
+      "selector": ["//button[@aria-label='Enable video']", "//button[@aria-label='Activar vídeo']", "//button[@aria-label='Activar video']"]
+    },
+    "join_call_button": {
+      "type": "css",
+      "selector": "button.join-call.action-button"
+    },
+    "leave_call_button": {
+      "type": "css",
+      "selector": "button.leave-call.call-button, button[aria-label='Leave call'], button[aria-label='Salir de la llamada']"
+    }
+  },
+  "signature": "aYBYaVJ2ZPPvOL5EowSbWA1YAPhN6qyr6pjzjNvbhXtFaLEiJ5iSZD7X8oEQP3Xgl1CTD5uv/dcH/uGnNUHxCg=="
+}

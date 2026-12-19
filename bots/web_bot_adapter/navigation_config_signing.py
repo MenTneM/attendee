@@ -29,6 +29,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 # add the new key, deploy, re-sign every config with the new key, then remove the old key.
 NAVIGATION_CONFIG_PUBLIC_KEYS = [
     "fvTAK4xAttpSs1bquYobgb1XGKKIbzHQZClBcT+0NTY=",
+    # Fork key used to sign nextcloud_talk.json (upstream configs remain signed with the first key).
+    "RBsV3nuls3+Q4TTNBStuE8KJMJ6C86UiiPXiIQYDqcs=",
 ]
 
 SIGNATURE_ATTRIBUTE = "signature"

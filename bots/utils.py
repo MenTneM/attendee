@@ -613,6 +613,8 @@ def transcription_provider_from_bot_creation_data(data):
     # Return default provider. Which is deepgram for Zoom, and meeting_closed_captions for Google Meet / Teams
     if meeting_type_from_url(url) == MeetingTypes.ZOOM and not use_zoom_web_adapter:
         return TranscriptionProviders.DEEPGRAM
+    if meeting_type_from_url(url) == MeetingTypes.NEXTCLOUD_TALK:
+        return TranscriptionProviders.NO_TRANSCRIPTION
     return TranscriptionProviders.CLOSED_CAPTION_FROM_PLATFORM
 
 

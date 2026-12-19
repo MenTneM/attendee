@@ -118,6 +118,38 @@ class TestBotCpuRequest(TestCase):
         mock_getenv.assert_any_call("TEAMS_AUDIO_ONLY_BOT_CPU_REQUEST", "4")
 
     @patch("bots.models.os.getenv")
+    def test_nextcloud_talk_audio_video_cpu_request(self, mock_getenv):
+        """Test CPU request for Nextcloud Talk with audio and video recording"""
+        mock_getenv.side_effect = lambda key, default=None: {
+            "NEXTCLOUD_TALK_ALLOWED_HOSTS": "cloud.mentnem.com",
+            "NEXTCLOUD_TALK_AUDIO_AND_VIDEO_BOT_CPU_REQUEST": "6",
+            "BOT_CPU_REQUEST": "4",
+        }.get(key, default)
+
+        bot = self.create_bot("https://cloud.mentnem.com/call/abc123xy")
+
+        result = bot.cpu_request()
+
+        self.assertEqual(result, "6")
+        mock_getenv.assert_any_call("NEXTCLOUD_TALK_AUDIO_AND_VIDEO_BOT_CPU_REQUEST", "4")
+
+    @patch("bots.models.os.getenv")
+    def test_nextcloud_talk_audio_only_cpu_request(self, mock_getenv):
+        """Test CPU request for Nextcloud Talk with audio only recording"""
+        mock_getenv.side_effect = lambda key, default=None: {
+            "NEXTCLOUD_TALK_ALLOWED_HOSTS": "cloud.mentnem.com",
+            "NEXTCLOUD_TALK_AUDIO_ONLY_BOT_CPU_REQUEST": "2",
+            "BOT_CPU_REQUEST": "4",
+        }.get(key, default)
+
+        bot = self.create_bot("https://cloud.mentnem.com/call/abc123xy", recording_settings={"format": RecordingFormats.MP3})
+
+        result = bot.cpu_request()
+
+        self.assertEqual(result, "2")
+        mock_getenv.assert_any_call("NEXTCLOUD_TALK_AUDIO_ONLY_BOT_CPU_REQUEST", "4")
+
+    @patch("bots.models.os.getenv")
     def test_unknown_meeting_type_fallback(self, mock_getenv):
         """Test CPU request fallback for unknown meeting type"""
         mock_getenv.side_effect = lambda key, default=None: {
