@@ -22,6 +22,11 @@ class MixedAudioStreamManager {
         this.mixedAudioTrack = null;
         this.seenTrackIds = new Set();
         this.audioTracksToBeAdded = [];
+        // Silence detection must run even when mixed audio is not sent over the websocket
+        // (Talk bots often record the call and transcribe later, with sendMixedAudio=false).
+        this.silenceThreshold = 0.0;
+        this.analyser = null;
+        this.audioDataArray = null;
     }
 
     addAudioTrackFromTrackEvent(trackEvent) {
@@ -53,7 +58,12 @@ class MixedAudioStreamManager {
         this.destination = this.audioContext.createMediaStreamDestination();
         this.audioTracksToBeAdded.forEach((track) => this.addAudioTrack(track));
         this.meetingAudioStream = this.destination.stream;
-        this.audioContext.createMediaStreamSource(this.destination.stream);
+        // Pull the mixed destination so it actually plays, then analyse it for silence.
+        const mixedSource = this.audioContext.createMediaStreamSource(this.destination.stream);
+        this.analyser = this.audioContext.createAnalyser();
+        this.analyser.fftSize = 256;
+        this.audioDataArray = new Uint8Array(this.analyser.frequencyBinCount);
+        mixedSource.connect(this.analyser);
         this.mixedAudioTrack = this.destination.stream.getAudioTracks()[0];
         if (window.initialData.sendMixedAudio && this.mixedAudioTrack) {
             this.processMixedAudioTrack();
@@ -62,6 +72,24 @@ class MixedAudioStreamManager {
             type: "MeetingAudioStreamCreated",
             message: "Meeting audio stream created",
         });
+    }
+
+    checkAudioActivity() {
+        if (!this.analyser || !this.audioDataArray) {
+            return;
+        }
+        this.analyser.getByteTimeDomainData(this.audioDataArray);
+        let sumDeviation = 0;
+        for (let i = 0; i < this.audioDataArray.length; i++) {
+            sumDeviation += Math.abs(this.audioDataArray[i] - 128);
+        }
+        const averageDeviation = sumDeviation / this.audioDataArray.length;
+        if (averageDeviation > this.silenceThreshold) {
+            window.ws.sendJson({
+                type: "SilenceStatus",
+                isSilent: false,
+            });
+        }
     }
 
     getMeetingAudioStream() {
@@ -127,17 +155,32 @@ class MixedAudioStreamManager {
 class StyleManager {
     constructor() {
         this.started = false;
+        this.silenceCheckInterval = null;
+    }
+
+    checkAudioActivity() {
+        window.mixedAudioStreamManager?.checkAudioActivity();
     }
 
     async start() {
         this.started = true;
-        if (window.initialData.sendMixedAudio) {
-            window.mixedAudioStreamManager?.getMeetingAudioStream();
+        // Always mix remote WebRTC audio so silence detection works without live transcription
+        // or websocket mixed-audio forwarding.
+        window.mixedAudioStreamManager?.getMeetingAudioStream();
+        if (this.silenceCheckInterval) {
+            clearInterval(this.silenceCheckInterval);
         }
+        this.silenceCheckInterval = setInterval(() => {
+            this.checkAudioActivity();
+        }, 1000);
     }
 
     async stop() {
         this.started = false;
+        if (this.silenceCheckInterval) {
+            clearInterval(this.silenceCheckInterval);
+            this.silenceCheckInterval = null;
+        }
     }
 }
 
