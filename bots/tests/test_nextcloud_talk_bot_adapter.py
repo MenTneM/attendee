@@ -215,6 +215,37 @@ class NextcloudTalkCallEndedUiTest(SimpleTestCase):
         adapter.maybe_emit_meeting_ended_if_leave_button_gone.assert_called_once()
 
 
+class NextcloudTalkAutomaticLeaveTest(SimpleTestCase):
+    def setUp(self):
+        self.adapter = create_adapter(silence_timeout_seconds=600, silence_activate_after_seconds=1200, only_participant_in_meeting_timeout_seconds=60)
+        self.adapter.joined_at = 1000
+        self.adapter.maybe_emit_meeting_ended_if_leave_button_gone = MagicMock()
+        self.adapter.check_domain_allow_list_violation = MagicMock()
+
+    def leave_reasons(self):
+        return [call.args[0].get("leave_reason") for call in self.adapter.send_message_callback.call_args_list if call.args]
+
+    def test_leaves_after_continuous_silence_once_detection_is_active(self):
+        self.adapter.silence_detection_activated = True
+        self.adapter.last_audio_message_processed_time = 1000
+        with patch("bots.web_bot_adapter.web_bot_adapter.time.time", return_value=1000 + 601):
+            self.adapter.check_auto_leave_conditions()
+        self.assertIn(BotAdapter.LEAVE_REASON.AUTO_LEAVE_SILENCE, self.leave_reasons())
+
+    def test_does_not_leave_when_recent_audio_activity_resets_the_silence_timer(self):
+        self.adapter.silence_detection_activated = True
+        self.adapter.last_audio_message_processed_time = 1590
+        with patch("bots.web_bot_adapter.web_bot_adapter.time.time", return_value=1600):
+            self.adapter.check_auto_leave_conditions()
+        self.assertNotIn(BotAdapter.LEAVE_REASON.AUTO_LEAVE_SILENCE, self.leave_reasons())
+
+    def test_still_leaves_when_the_bot_is_the_only_participant(self):
+        self.adapter.only_one_participant_in_meeting_at = 1000
+        with patch("bots.web_bot_adapter.web_bot_adapter.time.time", return_value=1000 + 61):
+            self.adapter.check_auto_leave_conditions()
+        self.assertIn(BotAdapter.LEAVE_REASON.AUTO_LEAVE_ONLY_PARTICIPANT_IN_MEETING, self.leave_reasons())
+
+
 class NextcloudTalkPayloadContractTest(SimpleTestCase):
     def test_the_websocket_client_has_every_method_the_base_adapter_calls(self):
         base_adapter_source = inspect.getsource(web_bot_adapter)
@@ -242,3 +273,29 @@ class NextcloudTalkPayloadContractTest(SimpleTestCase):
         self.assertIn("LEAVE_CALL_BUTTON_GONE_MS", payload_source)
         self.assertIn("meeting_ended", payload_source)
         self.assertNotIn("meeting_closed_captions", payload_source)
+
+    def test_payload_emits_silence_status_from_mixed_audio_even_without_send_mixed_audio(self):
+        payload_path = os.path.join(os.path.dirname(inspect.getfile(NextcloudTalkBotAdapter)), "nextcloud_talk_chromedriver_payload.js")
+        with open(payload_path) as payload:
+            payload_source = payload.read()
+
+        self.assertIn('type: "SilenceStatus"', payload_source)
+        self.assertIn("isSilent: false", payload_source)
+        self.assertIn("checkAudioActivity", payload_source)
+        self.assertIn("getByteTimeDomainData", payload_source)
+        self.assertIn("silenceCheckInterval", payload_source)
+        self.assertIn("createAnalyser", payload_source)
+
+        start_method = re.search(r"async start\(\) \{.*?\n    \}", payload_source, re.DOTALL)
+        self.assertIsNotNone(start_method)
+        start_body = start_method.group(0)
+        self.assertIn("getMeetingAudioStream()", start_body)
+        self.assertIn("silenceCheckInterval", start_body)
+        self.assertNotIn("sendMixedAudio", start_body)
+
+        create_stream = re.search(r"createStream\(\) \{.*?\n    \}", payload_source, re.DOTALL)
+        self.assertIsNotNone(create_stream)
+        create_body = create_stream.group(0)
+        self.assertIn("mixedSource.connect(this.analyser)", create_body)
+        self.assertIn("processMixedAudioTrack", create_body)
+        self.assertIn("sendMixedAudio", create_body)
