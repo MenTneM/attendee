@@ -114,6 +114,10 @@ WORKDIR /opt
 
 FROM deps AS build
 
+# Node is required by Nextcloud Talk OCS contract tests (JS vs Python).
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
 # Create non-root user
 RUN useradd -m -u 1000 -s /bin/bash app
 

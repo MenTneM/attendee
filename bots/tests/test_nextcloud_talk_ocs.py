@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import unittest
 
@@ -33,6 +34,15 @@ SIGNALING_MIGUEL_LEFT = [
 ]
 
 ROOM_ACTIVE = {"ocs": {"data": {"hasCall": True, "lobbyState": 0, "callFlag": 7, "sessionId": "sess-bot"}}}
+
+NODE_BIN = shutil.which("node")
+
+
+def run_node_script(script):
+    if not NODE_BIN:
+        raise unittest.SkipTest("node is required to compare the JavaScript OCS port with Python")
+    result = subprocess.run([NODE_BIN, "-e", script], check=True, capture_output=True, text=True)
+    return json.loads(result.stdout)
 
 
 class NextcloudTalkOcsParticipantsTest(unittest.TestCase):
@@ -83,8 +93,7 @@ class NextcloudTalkOcsParticipantsTest(unittest.TestCase):
         const fromSignaling = ocs.participantsFromSignalingUsers(signaling, "sess-bot");
         console.log(JSON.stringify({{ fromCall, fromSignaling, own: ocs.ownSessionIdFromRoomOcs({json.dumps(ROOM_ACTIVE)}) }}));
         """
-        result = subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
-        payload = json.loads(result.stdout)
+        payload = run_node_script(script)
         self.assertEqual({p["deviceId"] for p in payload["fromCall"]}, {"sess-miguel", "sess-bot"})
         self.assertEqual({p["deviceId"] for p in payload["fromSignaling"]}, {"sess-bot"})
         self.assertEqual(payload["own"], "sess-bot")
@@ -104,7 +113,7 @@ class NextcloudTalkOcsParticipantsTest(unittest.TestCase):
         }};
         console.log(JSON.stringify(urls));
         """
-        payload = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True).stdout)
+        payload = run_node_script(script)
         self.assertTrue(payload["relative"])
         self.assertTrue(payload["indexPhp"])
         self.assertTrue(payload["requestObject"])
@@ -135,7 +144,7 @@ class NextcloudTalkOcsParticipantsTest(unittest.TestCase):
         }};
         console.log(JSON.stringify(result));
         """
-        payload = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True).stdout)
+        payload = run_node_script(script)
         self.assertTrue(payload["parsedOk"])
         self.assertTrue(payload["xhrOk"])
         self.assertEqual(payload["eventsType"], "usersInRoom")
