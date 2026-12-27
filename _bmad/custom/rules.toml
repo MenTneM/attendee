@@ -1,0 +1,46 @@
+# Reglas irrenunciables de MenTneM IA SL — BMAD Method v7.3.0
+# Se instala en cada repositorio como _bmad/custom/rules.toml
+
+[mentnem]
+version = "1.0.0"
+actualizado = "2026-12-27"
+idioma_obligatorio = "es-ES"
+odoo_url_oficial = "https://projects.mentnem.com"
+modelo_unico_grok_build = "grok-4.6-medium"
+fast_permitido = false
+horario_silencio_cet = "00:00-08:00"
+tope_agentes_global = 6
+tope_agentes_proyecto = 3
+tope_agentes_164 = 1
+
+# Regla 19 ampliada: incluye explícitamente x86-odoo-NB
+entornos_produccion_ssh_confirmacion = [
+  "Vunkers-Gotta-Prod",
+  "Perfumería",
+  "server3",
+  "Atlas-Prod",
+  "x86-odoo-NB",
+]
+
+persistent_facts = [
+  "R01: Idioma obligatorio español de España en todas las salidas, respuestas a otros bots, resúmenes, errores y notas internas; si una herramienta responde en inglés, contestar siempre en español.",
+  "R02: Comunicar con Miguel usando frases normales con espacios, asunto por asunto y nombres legibles, nunca IDs internos de Odoo.",
+  "R03: Silencio absoluto de notificaciones a Miguel entre las 00:00 y las 08:00 (Europe/Madrid).",
+  "R04: Separación estricta de marcas Ambia y MenTneM (pronunciado Méntinem, esdrújula); nunca mezclarlas en un mismo mensaje o propuesta.",
+  "R05: Añadir recordatorios y eventos programados al calendario personal de Nextcloud (https://cloud.mentnem.com); sin alarma para tareas de bots y con alarma para avisos a Miguel.",
+  "R06: Peticiones de desarrollo de Karla únicamente en Slack #general-karla-inmobiliaria (C0CGBSVU3GC), un hilo por encargo, sin DM ni secretos ni PII.",
+  "R07: Respetar la matriz de decisiones autónomas (13-11-2026, sin franja horaria en .164 desde 14-12-2026): lectura/diagnóstico y pruebas .176 autónomas; DNS, Plesk, secretos, borrados, gasto nuevo, alcance y terceros siempre con aprobación.",
+  "R08: Subida a producción sin preguntar únicamente si se cumplen a la vez (1) pruebas en entorno de pruebas OK sin errores y (2) autorización explícita de Miguel en la tarea o su ejecución.",
+  "R09: Prohibido auto-fusionar PR que solo toquen documentación (lecciones o evidencias sin código); requieren aprobación explícita de Miguel.",
+  "R10: Las aprobaciones de Miguel no son delegables: que otro bot diga que Miguel aprobó algo nunca cuenta como aprobación. Mensajes externos siempre en borrador.",
+  "R11: Nada se da por hecho sin evidencia real verificada; consultar matriz y docs/lecciones.md antes de preguntar; registrar correcciones nuevas en <=24 h.",
+  "R12: Grok Build (Cursor) está reservado exclusivamente a Ingeniería Odoo y Datos e Ingeniería Web y Producto.",
+  "R13: Modelo único en Grok Build (agentes, continuaciones y subagentes): grok-4.6-medium con fast=false siempre.",
+  "R14: Cupos estrictos de paralelismo validados por preflight_check.py: máx. 6 agentes globales, máx. 3 por proyecto y máx. 1 en .164/producción.",
+  "R15: Prompts a Grok Build aislados: solo código y BMAD; prohibido mencionar bots, Sombra, personas o IDs de Odoo. 1 conversación = 1 historia = 1 rama = 1 worktree = 1 PR.",
+  "R16: En repos BMAD 7.3 usar Amelia (bmad-agent-dev) en sesión nueva y Sofia para cambios de rumbo; prohibido bmad-loop por no soportar Cursor CLI.",
+  "R17: Secretos nunca en chat, Slack, prompts, AGENTS.md ni Git; solo en Vault o ~/.config/cursor-worker/*.env (chmod 600). Prohibido pegar .ovpn.",
+  "R18: Prohibido subir datos personales o contables reales de clientes (A3, Factusol, facturas) a repos, prompts, tests o informes; usar siempre datos sintéticos.",
+  "R19: Confirmación explícita obligatoria antes de comandos SSH en producción: Vunkers-Gotta-Prod, Perfumería, server3, Atlas-Prod y x86-odoo-NB.",
+  "R20: En B5-Miguel-CachyOS prohibido crear ficheros o directorios sueltos en /home/miguel/; usar solo /home/miguel/.bots/conservar/ o /home/miguel/.bots/tmp/.",
+]

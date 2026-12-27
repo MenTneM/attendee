@@ -1,0 +1,14 @@
+# Configuración corporativa de Amelia (bmad-agent-dev) para BMAD 7.3 — MenTneM IA SL
+# Se instala en _bmad/custom/bmad-agent-dev.toml
+
+[agent]
+code = "bmad-agent-dev"
+language = "es-ES"
+model = "grok-4.6-medium"
+effort = "medium"
+fast = false
+# Vacío a propósito para impedir fugas de modelo en revisiones internas
+review_model = ""
+require_evidence_file = true
+evidence_suffix = "-result.md"
+disable_bmad_loop = true
