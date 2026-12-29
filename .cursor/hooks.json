@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "subagentStart": [
+      {
+        "command": "python3 .cursor/hooks/subagent-start-guard.py",
+        "failClosed": true,
+        "timeoutMs": 3000
+      }
+    ]
+  }
+}

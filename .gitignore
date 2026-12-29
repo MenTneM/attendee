@@ -101,3 +101,7 @@ custom/
 docker-compose.yaml
 .idea/
 bots/webex_bot_adapter/dev/out/
+
+# BMAD 7.3: la capa corporativa vive en _bmad/custom/
+!_bmad/custom/
+!_bmad/custom/**
