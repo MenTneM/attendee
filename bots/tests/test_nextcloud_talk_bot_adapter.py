@@ -16,6 +16,7 @@ from bots.per_participant_realtime_video_configuration import PerParticipantReal
 from bots.web_bot_adapter import web_bot_adapter
 from bots.web_bot_adapter.navigation_config import get_platform_selector
 from bots.web_bot_adapter.ui_methods import UiCouldNotLocateElementException
+from bots.web_bot_adapter.web_bot_adapter import WebBotAdapter
 
 MEETING_URL = "https://cloud.mentnem.com/call/abc123xy"
 
@@ -163,6 +164,75 @@ class NextcloudTalkChromeOptionsTest(SimpleTestCase):
         policies = adapter.subclass_specific_chrome_policies()
         self.assertEqual(policies["URLBlocklist"], ["*"])
         self.assertEqual(policies["URLAllowlist"], allowlist)
+
+    def test_v118_browser_hooks_default_to_empty_prefs_and_env(self):
+        adapter = create_adapter()
+        self.assertIsInstance(adapter, WebBotAdapter)
+        self.assertEqual(adapter.subclass_specific_chrome_prefs(), {})
+        self.assertEqual(adapter.subclass_specific_chromedriver_env(), {})
+        self.assertTrue(adapter.subclass_specific_use_disable_gpu_chrome_option())
+
+    def test_init_driver_applies_talk_user_agent_default_prefs_and_timezone_env(self):
+        adapter = create_adapter()
+        adapter.driver = None
+        captured = {}
+
+        def fake_chrome(options=None, service=None):
+            captured["options"] = options
+            captured["service"] = service
+            driver = MagicMock()
+            driver.service.port = 4444
+            return driver
+
+        with (
+            patch.dict(os.environ, {"CHROME_TIMEZONE": "Europe/Madrid"}),
+            patch.object(adapter, "write_chrome_policies_file"),
+            patch.object(adapter, "start_domain_allow_list_listener"),
+            patch("bots.web_bot_adapter.web_bot_adapter.webdriver.Chrome", side_effect=fake_chrome) as chrome,
+        ):
+            adapter.init_driver()
+
+        chrome.assert_called_once()
+        options = captured["options"]
+        self.assertIn(f"--user-agent={CHROME_LINUX_USER_AGENT}", options.arguments)
+        self.assertIn("--disable-gpu", options.arguments)
+        prefs = options.experimental_options["prefs"]
+        self.assertEqual(prefs["credentials_enable_service"], False)
+        self.assertEqual(prefs["profile.password_manager_enabled"], False)
+        self.assertEqual(captured["service"].env["TZ"], "Europe/Madrid")
+
+    def test_init_starts_virtual_display_when_display_is_unset(self):
+        adapter = create_adapter()
+        display = MagicMock()
+        display.new_display_var = ":99"
+        saved_display = os.environ.pop("DISPLAY", None)
+        try:
+            with (
+                patch("bots.web_bot_adapter.web_bot_adapter.Display", return_value=display) as display_cls,
+                patch("bots.web_bot_adapter.web_bot_adapter.threading.Thread"),
+                patch.object(adapter, "wait_for_websocket_server_to_start"),
+            ):
+                adapter.init()
+        finally:
+            if saved_display is not None:
+                os.environ["DISPLAY"] = saved_display
+
+        display_cls.assert_called_once_with(visible=0, size=(1930, 1090), use_xauth=True)
+        display.start.assert_called_once()
+        self.assertIs(adapter.display, display)
+        self.assertEqual(adapter.display_var_for_debug_recording, ":99")
+
+    def test_init_does_not_start_virtual_display_when_display_is_set(self):
+        adapter = create_adapter()
+        with (
+            patch.dict(os.environ, {"DISPLAY": ":1"}),
+            patch("bots.web_bot_adapter.web_bot_adapter.Display") as display_cls,
+            patch("bots.web_bot_adapter.web_bot_adapter.threading.Thread"),
+            patch.object(adapter, "wait_for_websocket_server_to_start"),
+        ):
+            adapter.init()
+        display_cls.assert_not_called()
+        self.assertEqual(adapter.display_var_for_debug_recording, ":1")
 
 
 class NextcloudTalkUsersUpdateTest(SimpleTestCase):

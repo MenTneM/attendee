@@ -130,17 +130,42 @@ jobs:
 
           const expected = bump(baseVersion, level);
 
+          function semverTuple(v) {
+            const s = parseSemver(v);
+            return [s.major, s.minor, s.patch];
+          }
+
+          function semverCmp(a, b) {
+            const ta = semverTuple(a);
+            const tb = semverTuple(b);
+            for (let i = 0; i < 3; i++) {
+              if (ta[i] !== tb[i]) return ta[i] - tb[i];
+            }
+            return 0;
+          }
+
           if (prVersion !== expected) {
-            die(
-              [
-                `version.json mismatch`,
-                `Base (${baseRef}) version: ${baseVersion}`,
-                `PR title: ${title}`,
-                `Computed bump: ${level}`,
-                `Expected: ${expected}`,
-                `Actual:   ${prVersion}`,
-              ].join("\n")
-            );
+            // A feat/fix PR that integrates several upstream releases may jump more than one bump,
+            // but it cannot go backwards or change major unless the title is a breaking change.
+            const allowedJump =
+              level !== "none" &&
+              semverCmp(prVersion, expected) > 0 &&
+              semverCmp(prVersion, baseVersion) > 0 &&
+              semverTuple(prVersion)[0] === semverTuple(expected)[0];
+            if (!allowedJump) {
+              die(
+                [
+                  `version.json mismatch`,
+                  `Base (${baseRef}) version: ${baseVersion}`,
+                  `PR title: ${title}`,
+                  `Computed bump: ${level}`,
+                  `Expected: ${expected}`,
+                  `Actual:   ${prVersion}`,
+                ].join("\n")
+              );
+            }
+            console.log(`✅ version.json OK: ${prVersion} (base ${baseVersion}, bump ${level}, expected at least ${expected})`);
+            process.exit(0);
           }
 
           console.log(`✅ version.json OK: ${prVersion} (base ${baseVersion}, bump ${level})`);
