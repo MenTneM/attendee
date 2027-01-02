@@ -22,12 +22,7 @@ def evaluar_payload(payload: dict[str, Any]) -> tuple[bool, str]:
     if not isinstance(payload, dict):
         return False, "Payload de subagentStart inválido (fail-closed)."
 
-    modelo_raw = (
-        payload.get("subagent_model")
-        or payload.get("model")
-        or (payload.get("model_params") or {}).get("model")
-        or ""
-    )
+    modelo_raw = payload.get("subagent_model") or payload.get("model") or (payload.get("model_params") or {}).get("model") or ""
     modelo = str(modelo_raw).strip().lower()
 
     model_params = payload.get("model_params")

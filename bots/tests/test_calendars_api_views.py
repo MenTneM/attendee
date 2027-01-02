@@ -1,7 +1,7 @@
 from datetime import timedelta
 from urllib.parse import urlencode
 
-from django.test import Client, TransactionTestCase
+from django.test import Client, TransactionTestCase, tag
 from django.utils import timezone
 from rest_framework import status
 
@@ -16,6 +16,7 @@ from bots.models import (
 )
 
 
+@tag("others_1_tests")
 class CalendarEventListViewTest(TransactionTestCase):
     """Tests for CalendarEventListView API endpoint."""
 
@@ -27,8 +28,8 @@ class CalendarEventListViewTest(TransactionTestCase):
         self.project_a = Project.objects.create(name="Project A", organization=self.organization_a)
         self.project_b = Project.objects.create(name="Project B", organization=self.organization_b)
 
-        self.api_key_a, self.api_key_a_plain = ApiKey.create(project=self.project_a, name="API Key A")
-        self.api_key_b, self.api_key_b_plain = ApiKey.create(project=self.project_b, name="API Key B")
+        self.api_key_a, self.api_key_a_plain = ApiKey.create(project=self.project_a, name="API Key A", created_by=None)
+        self.api_key_b, self.api_key_b_plain = ApiKey.create(project=self.project_b, name="API Key B", created_by=None)
 
         # Create calendars
         self.calendar_a = Calendar.objects.create(

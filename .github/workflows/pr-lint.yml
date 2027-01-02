@@ -32,10 +32,6 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Fetch base branch (for version.json on main/base)
-        run: |
-          git fetch origin "${{ github.base_ref }}" --depth=1
-
       - name: Validate version.json matches expected bump from PR title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -108,19 +104,68 @@ jobs:
           if (typeof baseVersion !== "string") die(`Base "version" must be a string.`);
           if (typeof prVersion !== "string") die(`PR "version" must be a string.`);
 
+          const fourPart = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){3}$/;
+
+          if (fourPart.test(baseVersion)) {
+            if (!fourPart.test(prVersion)) die("Expected X.Y.Z.Q for pro.");
+
+            const base = baseVersion.split(".").map(Number);
+            const next = prVersion.split(".").map(Number);
+            const first = next.findIndex((n, i) => n !== base[i]);
+
+            if (first === -1) {
+              if (level !== "none") die("This PR requires a pro version bump.");
+              if (baseJsonRaw !== fs.readFileSync("version.json", "utf8"))
+                die("Editing version.json triggers a release. Bump the version or revert the file.");
+            } else if (first === 3) {
+              if (next[3] !== base[3] + 1) die("Increment the pro tick by one.");
+            } else {
+              if (next[first] < base[first]) die("The public version cannot go backwards.");
+              if (next[3] !== 0) die("Reset the pro tick to 0 on an upstream bump.");
+            }
+
+            console.log(`pro version OK: ${baseVersion} -> ${prVersion}`);
+            process.exit(0);
+          }
+
           const expected = bump(baseVersion, level);
 
+          function semverTuple(v) {
+            const s = parseSemver(v);
+            return [s.major, s.minor, s.patch];
+          }
+
+          function semverCmp(a, b) {
+            const ta = semverTuple(a);
+            const tb = semverTuple(b);
+            for (let i = 0; i < 3; i++) {
+              if (ta[i] !== tb[i]) return ta[i] - tb[i];
+            }
+            return 0;
+          }
+
           if (prVersion !== expected) {
-            die(
-              [
-                `version.json mismatch`,
-                `Base (${baseRef}) version: ${baseVersion}`,
-                `PR title: ${title}`,
-                `Computed bump: ${level}`,
-                `Expected: ${expected}`,
-                `Actual:   ${prVersion}`,
-              ].join("\n")
-            );
+            // A feat/fix PR that integrates several upstream releases may jump more than one bump,
+            // but it cannot go backwards or change major unless the title is a breaking change.
+            const allowedJump =
+              level !== "none" &&
+              semverCmp(prVersion, expected) > 0 &&
+              semverCmp(prVersion, baseVersion) > 0 &&
+              semverTuple(prVersion)[0] === semverTuple(expected)[0];
+            if (!allowedJump) {
+              die(
+                [
+                  `version.json mismatch`,
+                  `Base (${baseRef}) version: ${baseVersion}`,
+                  `PR title: ${title}`,
+                  `Computed bump: ${level}`,
+                  `Expected: ${expected}`,
+                  `Actual:   ${prVersion}`,
+                ].join("\n")
+              );
+            }
+            console.log(`✅ version.json OK: ${prVersion} (base ${baseVersion}, bump ${level}, expected at least ${expected})`);
+            process.exit(0);
           }
 
           console.log(`✅ version.json OK: ${prVersion} (base ${baseVersion}, bump ${level})`);
@@ -132,16 +177,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node (for version check script)
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-
-      - name: Fetch base branch (for navigation configs on main/base)
-        run: |
-          git fetch origin "${{ github.base_ref }}" --depth=1
 
       - name: Validate navigation config versions match their changes
         env:

@@ -598,6 +598,7 @@ class ProjectAccess(models.Model):
 class ApiKey(models.Model):
     name = models.CharField(max_length=255)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="api_keys")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name="created_api_keys")
 
     OBJECT_ID_PREFIX = "key_"
     object_id = models.CharField(max_length=32, unique=True, editable=False)
@@ -615,13 +616,13 @@ class ApiKey(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod
-    def create(cls, project, name):
+    def create(cls, project, name, created_by):
         # Generate a random API key (you might want to adjust the length)
         api_key = get_random_string(length=32)
         # Create hash of the API key
         key_hash = hashlib.sha256(api_key.encode()).hexdigest()
 
-        instance = cls(project=project, name=name, key_hash=key_hash)
+        instance = cls(project=project, name=name, key_hash=key_hash, created_by=created_by)
         instance.save()
 
         # Return both the instance and the plain text key
@@ -1034,6 +1035,9 @@ class Bot(models.Model):
 
         # Delete all chat messages
         self.chat_messages.all().delete()
+
+        # Delete all chat message requests, since they contain the message text and recipient
+        self.chat_message_requests.all().delete()
 
         # Delete all webhook delivery attempts that have a trigger other than BOT_STATE_CHANGE, since these contain sensitive data
         webhook_delivery_attempts_with_sensitive_data = self.webhook_delivery_attempts.exclude(webhook_trigger_type=WebhookTriggerTypes.BOT_STATE_CHANGE)
