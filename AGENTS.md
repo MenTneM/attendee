@@ -58,3 +58,10 @@
 - No desplegar en `meets.mentnem.com` ni en `x86-odoo-NB`.
 - Mantener la posibilidad de sincronizar upstream sin borrar estos ficheros de gobierno.
 - No dar por cerrado un cambio sin evidencia revisable.
+
+## Verificación de historias
+- Amelia (`bmad-agent-dev`) ejecuta la skill local [.cursor/skills/verificar-historia/SKILL.md](.cursor/skills/verificar-historia/SKILL.md) al terminar cada historia, antes de pasarla a pruebas o a revisión, y durante la revisión de código (`bmad-code-review`). Los cambios de plan los lleva Sofia (`bmad-agent-po`) y el cierre de épica `bmad-retrospective`.
+- La evidencia va únicamente en el fichero de resultado de la historia (`<ID>-result.md`) y en `docs/evidencias/<ID>/`. Cualquier aceptación de un riesgo no verificado se registra en el campo `riesgos_aceptados` de `<ID>-result.md` (riesgo, quién lo acepta, fecha y motivo); si no consta ahí, no cuenta.
+- En Odoo/doodba se usan únicamente los entornos existentes (puertos 8069 y 8169), sin crear bases de datos nuevas ni tocar producción.
+- Modelo único, también en subagentes: `grok-4.6-medium` con `fast=false`, sin paneles multimodelo.
+- Este bloque es la referencia de verificación del repositorio; las skills compartidas no modifican `AGENTS.md` ni `_bmad/custom`.
