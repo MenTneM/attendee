@@ -1,27 +1,11 @@
-# Reglas irrenunciables de MenTneM IA SL — BMAD Method v7.3.0
-# Se instala en cada repositorio como _bmad/custom/rules.toml
+# Reglas irrenunciables de MenTneM IA SL adaptadas al formato de reglas de BMAD 7.3.0
+# Parámetros corporativos: version=1.0.0, idioma_obligatorio=es-ES, odoo_url_oficial=https://projects.mentnem.com, modelo_unico_grok_build=grok-4.6-medium, fast_permitido=False, horario_silencio_cet=00:00-08:00, tope_agentes_global=6, tope_agentes_proyecto=3, tope_agentes_164=1
 
-[mentnem]
-version = "1.0.0"
-actualizado = "2026-12-27"
-idioma_obligatorio = "es-ES"
-odoo_url_oficial = "https://projects.mentnem.com"
-modelo_unico_grok_build = "grok-4.6-medium"
-fast_permitido = false
-horario_silencio_cet = "00:00-08:00"
-tope_agentes_global = 6
-tope_agentes_proyecto = 3
-tope_agentes_164 = 1
+[[rules]]
+id = "mentnem-reglas-corporativas"
+match = "*"
 
-# Regla 19 ampliada: incluye explícitamente x86-odoo-NB
-entornos_produccion_ssh_confirmacion = [
-  "Vunkers-Gotta-Prod",
-  "Perfumería",
-  "server3",
-  "Atlas-Prod",
-  "x86-odoo-NB",
-]
-
+[rules.agent]
 persistent_facts = [
   "R01: Idioma obligatorio español de España en todas las salidas, respuestas a otros bots, resúmenes, errores y notas internas; si una herramienta responde en inglés, contestar siempre en español.",
   "R02: Comunicar con Miguel usando frases normales con espacios, asunto por asunto y nombres legibles, nunca IDs internos de Odoo.",
@@ -38,9 +22,13 @@ persistent_facts = [
   "R13: Modelo único en Grok Build (agentes, continuaciones y subagentes): grok-4.6-medium con fast=false siempre.",
   "R14: Cupos estrictos de paralelismo validados por preflight_check.py: máx. 6 agentes globales, máx. 3 por proyecto y máx. 1 en .164/producción.",
   "R15: Prompts a Grok Build aislados: solo código y BMAD; prohibido mencionar bots, Sombra, personas o IDs de Odoo. 1 conversación = 1 historia = 1 rama = 1 worktree = 1 PR.",
-  "R16: En repos BMAD 7.3 usar Amelia (bmad-agent-dev) en sesión nueva y Sofia para cambios de rumbo; prohibido bmad-loop por no soportar Cursor CLI.",
+  "R16: En repos BMAD 7.3 usar Amelia (bmad-agent-dev) en sesión nueva y Sofia (bmad-agent-po) para cambios de rumbo; prohibido bmad-loop por no soportar Cursor CLI.",
   "R17: Secretos nunca en chat, Slack, prompts, AGENTS.md ni Git; solo en Vault o ~/.config/cursor-worker/*.env (chmod 600). Prohibido pegar .ovpn.",
   "R18: Prohibido subir datos personales o contables reales de clientes (A3, Factusol, facturas) a repos, prompts, tests o informes; usar siempre datos sintéticos.",
   "R19: Confirmación explícita obligatoria antes de comandos SSH en producción: Vunkers-Gotta-Prod, Perfumería, server3, Atlas-Prod y x86-odoo-NB.",
   "R20: En B5-Miguel-CachyOS prohibido crear ficheros o directorios sueltos en /home/miguel/; usar solo /home/miguel/.bots/conservar/ o /home/miguel/.bots/tmp/.",
 ]
+
+[rules.workflow]
+# Vacío a propósito para impedir fugas de modelo en revisiones internas
+review_model = ""

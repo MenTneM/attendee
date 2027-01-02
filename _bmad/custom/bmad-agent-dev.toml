@@ -1,14 +1,29 @@
-# Configuración corporativa de Amelia (bmad-agent-dev) para BMAD 7.3 — MenTneM IA SL
-# Se instala en _bmad/custom/bmad-agent-dev.toml
+# Configuración corporativa de Amelia (bmad-agent-dev) para BMAD 7.3.0 — MenTneM IA SL
+# En BMAD 7.3.0 las claves de modelo bajo [agent] no están declaradas y detienen el renderizado;
+# review_model vive en [workflow] y las reglas operativas van en persistent_facts.
 
 [agent]
-code = "bmad-agent-dev"
-language = "es-ES"
-model = "grok-4.6-medium"
-effort = "medium"
-fast = false
+persistent_facts = [
+  "Modelo único en agentes, continuaciones y subagentes: grok-4.6-medium (grok-4.6 con effort medium), fast=false siempre. Sin paneles multimodelo ni arena o swarm de pstack.",
+  "Cero bmad-loop: no soporta Cursor CLI.",
+  "Evidencia obligatoria: cada historia deja su fichero de resultado (<ID>-result.md) y sus evidencias en docs/evidencias/<ID>/.",
+  "Idioma obligatorio: español de España en informes, PR, commits, errores y preguntas.",
+  "Entornos Odoo/doodba: usar únicamente los entornos existentes de B5 (puertos 8069 y 8169); prohibido crear bases de datos nuevas o tocar producción.",
+  "Riesgos no verificados aceptados (regla 02-01-2027): se registran únicamente en el campo riesgos_aceptados de <ID>-result.md (riesgo, aceptado_por, fecha, motivo); cualquier aceptación fuera de ese campo no cuenta.",
+  """Verificación al terminar la implementación: en BUILD y ORCHESTRATE, y tras REFACTOR, SIMPLIFY o DEBUG, después de la última edición y antes de pasar la historia a pruebas o a cualquier revisión, lee y ejecuta .cursor/skills/verificar-historia/SKILL.md con la variante del stack. Se aplica también si la revisión es none o low. Pasa esta instrucción a todos los subagentes de implementación.""",
+  """Verificación en la revisión de código: en la revisión integrada de Amelia y antes de iniciar una revisión independiente (REVIEW con bmad-code-review), comprueba que .cursor/skills/verificar-historia/SKILL.md se ha ejecutado sobre el commit actual. En la revisión independiente, indica al revisor que la ejecute. Amelia registra el resultado.""",
+  """Evidencia única: escribe la verificación en la sección ## Verification & AC Proof del fichero de resultado de la historia (<slug>-result.md) y guarda las salidas, capturas y trazas en docs/evidencias/<ID>/. No crees un informe paralelo ni modifiques la especificación para guardar evidencia.""",
+  """Puerta de verificación: solo con todos los criterios VERIFICADO pasa la historia a pruebas o a revisión como correcta. Si algún criterio es NO VERIFICADO o INCONCLUSO, déjala en status bloqueado (blocked), informa y no relances nada tras un fallo.""",
+]
+
+[workflow]
 # Vacío a propósito para impedir fugas de modelo en revisiones internas
 review_model = ""
-require_evidence_file = true
-evidence_suffix = "-result.md"
-disable_bmad_loop = true
+
+# verify_commands se deja sin definir para conservar el descubrimiento automático de pruebas.
+
+extra_review_lenses = [
+  """Verificación ejecutada: lee .cursor/skills/verificar-historia/SKILL.md y contrasta el diff con ## Verification & AC Proof del fichero de resultado de la historia. Comprueba que cada criterio tiene comando, código de salida, salida real y evidencia en docs/evidencias/<ID>/ del commit revisado. Si falta una comprobación, ejecútala según esa skill o márcala INCONCLUSO. Integra los hallazgos en ## Review del mismo fichero de resultado, sin crear otro informe. Si el revisor solo puede leer, devuelve la comprobación al agente principal y este la registra ahí. Usa solo grok-4.6-medium con fast=false.""",
+]
+
+on_complete = """Antes de entregar la historia, comprueba sin relanzar pruebas fallidas que el fichero de resultado de la historia contiene la verificación de .cursor/skills/verificar-historia/SKILL.md para el commit final, los enlaces a docs/evidencias/<ID>/ y, si aplica, el campo riesgos_aceptados. Si falta o algún criterio no es VERIFICADO (sin riesgo aceptado registrado), deja la historia blocked e informa."""

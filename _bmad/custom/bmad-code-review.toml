@@ -1,0 +1,13 @@
+# Revisión independiente de Amelia (BMAD 7.3.0).
+[workflow]
+review_model = ""
+
+persistent_facts = [
+  """Modelo único del agente y de todos los subagentes: grok-4.6-medium con fast=false, fijado expresamente al lanzarlos. No se usan paneles multimodelo ni arena o swarm de pstack.""",
+  """En todos los niveles de revisión, incluido low, antes de emitir el veredicto ejecuta .cursor/skills/verificar-historia/SKILL.md y la variante del stack, después de la lectura inicial independiente del diff. Actualiza ## Verification & AC Proof y ## Review del fichero de resultado existente de la historia y guarda las salidas en docs/evidencias/<ID>/. No crees un informe paralelo.""",
+  """Aceptación de riesgos no verificados: solo cuenta si figura en riesgos_aceptados dentro de <ID>-result.md con riesgo, aceptado_por, fecha y motivo.""",
+]
+
+extra_review_lenses = [
+  """Verificación ejecutada: según .cursor/skills/verificar-historia/SKILL.md, cada criterio revisado necesita evidencia ejecutada del commit actual. Un hallazgo sin comando y salida no cuenta. Si el entorno de pruebas no está disponible, el veredicto es INCONCLUSO y no se aprueba. Registra el resultado en ## Review del fichero de resultado de la historia.""",
+]
